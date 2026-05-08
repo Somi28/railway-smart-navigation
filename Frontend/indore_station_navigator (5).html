@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Indore Station Navigator</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #0a0f1e;
+  --bg2: #0d1526;
+  --panel: rgba(13,21,42,0.92);
+  --border: rgba(56,189,248,0.15);
+  --border-hi: rgba(56,189,248,0.45);
+  --blue: #38bdf8;
+  --blue-glow: rgba(56,189,248,0.35);
+  --green: #34d399;
+  --green-glow: rgba(52,211,153,0.4);
+  --red: #f87171;
+  --red-glow: rgba(248,113,113,0.4);
+  --amber: #fbbf24;
+  --text: #e2e8f0;
+  --muted: #64748b;
+  --card: rgba(15,25,50,0.8);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── MAP-LIKE BACKGROUND ── */
+.bg-map {
+  position: fixed; inset: 0; z-index: 0;
+  background:
+    radial-gradient(ellipse at 20% 30%, rgba(56,189,248,0.07) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 70%, rgba(52,211,153,0.06) 0%, transparent 55%),
+    radial-gradient(ellipse at 50% 50%, rgba(15,23,42,0.9) 0%, var(--bg) 100%);
+}
+.bg-grid {
+  position: fixed; inset: 0; z-index: 0;
+  background-image:
+    linear-gradient(rgba(56,189,248,0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56,189,248,0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+.bg-dots {
+  position: fixed; inset: 0; z-index: 0;
+  background-image: radial-gradient(circle, rgba(56,189,248,0.12) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: 24px 24px;
+}
+
+/* ── LAYOUT ── */
+.shell {
+  position: relative; z-index: 1;
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  grid-template-rows: 64px 1fr;
+  height: 100vh;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+/* ── TOPBAR ── */
+.topbar {
+  grid-column: 1/-1;
+  display: flex; align-items: center; gap: 16px;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(10,15,30,0.7);
+  backdrop-filter: blur(16px);
+}
+.topbar-logo {
+  display: flex; align-items: center; gap: 10px;
+}
+.logo-pulse {
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 12px var(--green-glow);
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%,100%{ box-shadow: 0 0 8px var(--green-glow); transform: scale(1); }
+  50%{ box-shadow: 0 0 20px var(--green-glow); transform: scale(1.3); }
+}
+.topbar h1 {
+  font-family: 'Syne', sans-serif;
+  font-size: 18px; font-weight: 800;
+  letter-spacing: -0.3px;
+  color: #fff;
+}
+.topbar-sub { font-size: 12px; color: var(--muted); }
+.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.badge {
+  font-size: 11px; font-weight: 500;
+  padding: 4px 10px; border-radius: 20px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: rgba(56,189,248,0.05);
+}
+
+/* ── SIDEBAR ── */
+.sidebar {
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  backdrop-filter: blur(20px);
+  display: flex; flex-direction: column;
+  overflow-y: auto; overflow-x: hidden;
+}
+.sidebar::-webkit-scrollbar { width: 4px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.sidebar-section { padding: 20px; }
+.sidebar-section + .sidebar-section { border-top: 1px solid var(--border); }
+.section-label {
+  font-size: 10px; font-weight: 600; letter-spacing: 1.5px;
+  color: var(--muted); text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+/* Select inputs */
+.input-group { margin-bottom: 12px; }
+.input-label { font-size: 11px; color: var(--muted); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.dot-src { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
+.dot-dst { width: 7px; height: 7px; border-radius: 50%; background: var(--red); display: inline-block; }
+select {
+  width: 100%; height: 40px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px;
+  padding: 0 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+select:hover { border-color: var(--border-hi); background-color: rgba(56,189,248,0.05); }
+select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(56,189,248,0.12); }
+
+/* Buttons */
+.btn-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
+.btn {
+  height: 40px; border: none; border-radius: 10px;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 13px; font-weight: 500;
+  cursor: pointer; transition: all 0.2s;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.btn-primary {
+  background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(56,189,248,0.25);
+}
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 28px rgba(56,189,248,0.4); }
+.btn-primary:active { transform: translateY(0); }
+.btn-icon {
+  width: 40px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.btn-icon:hover { border-color: var(--border-hi); color: var(--text); background: rgba(56,189,248,0.08); }
+
+/* Stats row */
+.stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
+.stat-card {
+  background: rgba(56,189,248,0.05);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: center;
+  transition: border-color 0.3s;
+}
+.stat-card.active { border-color: rgba(56,189,248,0.4); }
+.stat-num { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 700; color: var(--blue); line-height: 1; }
+.stat-lbl { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+/* Route path list */
+.route-list { display: flex; flex-direction: column; }
+.route-stop { display: flex; align-items: flex-start; gap: 10px; position: relative; }
+.route-stop-connector { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; padding-top: 2px; }
+.stop-node {
+  width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid var(--muted); background: var(--bg2);
+  transition: all 0.3s; flex-shrink: 0;
+}
+.stop-node.start { border-color: var(--green); background: var(--green); box-shadow: 0 0 10px var(--green-glow); }
+.stop-node.end { border-color: var(--red); background: var(--red); box-shadow: 0 0 10px var(--red-glow); }
+.stop-node.mid { border-color: var(--blue); background: rgba(56,189,248,0.3); }
+.stop-line { width: 2px; flex: 1; min-height: 20px; background: rgba(56,189,248,0.2); margin: 3px 0; }
+.stop-info { padding-bottom: 16px; flex: 1; }
+.stop-name { font-size: 13px; font-weight: 500; color: var(--text); line-height: 1.4; }
+.stop-tag { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+/* Empty state */
+.empty-state {
+  text-align: center; padding: 24px 16px;
+  color: var(--muted); font-size: 13px;
+}
+.empty-icon { font-size: 28px; margin-bottom: 8px; opacity: 0.5; }
+
+/* Error */
+.error-card {
+  background: rgba(248,113,113,0.08);
+  border: 1px solid rgba(248,113,113,0.25);
+  border-radius: 10px; padding: 12px 14px;
+  font-size: 13px; color: var(--red);
+}
+
+/* ── MAP CANVAS AREA ── */
+.map-area {
+  position: relative; overflow: hidden;
+  background: transparent;
+}
+.map-area canvas {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+}
+
+/* ── LEGEND ── */
+.legend {
+  position: absolute; bottom: 20px; right: 20px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  backdrop-filter: blur(16px);
+  font-size: 11px;
+}
+.legend-title { font-weight: 600; color: var(--muted); margin-bottom: 8px; letter-spacing: 0.5px; }
+.legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; color: var(--muted); }
+.legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+/* ── TOOLTIP ── */
+.tooltip {
+  position: absolute; pointer-events: none;
+  background: var(--panel);
+  border: 1px solid var(--border-hi);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 12px; color: var(--text);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  opacity: 0; transition: opacity 0.15s;
+  white-space: nowrap; z-index: 100;
+}
+.tooltip.visible { opacity: 1; }
+
+/* Animations */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.anim-in { animation: fadeInUp 0.3s ease both; }
+</style>
+</head>
+<body>
+
+<div class="bg-map"></div>
+<div class="bg-grid"></div>
+<div class="bg-dots"></div>
+
+<div class="shell">
+
+  <!-- TOPBAR -->
+  <header class="topbar">
+    <div class="topbar-logo">
+      <div class="logo-pulse"></div>
+      <div>
+        <h1>Indore Station Navigator</h1>
+      </div>
+    </div>
+    <span class="topbar-sub">Real-time pathfinding · BFS algorithm</span>
+    <div class="topbar-right">
+      <span class="badge" id="location-count">— locations</span>
+      <span class="badge" id="edge-count">— connections</span>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+
+    <div class="sidebar-section">
+      <div class="section-label">Route Planner</div>
+      <div class="input-group">
+        <div class="input-label"><span class="dot-src"></span> Starting point</div>
+        <select id="src"></select>
+      </div>
+      <div class="input-group">
+        <div class="input-label"><span class="dot-dst"></span> Destination</div>
+        <select id="dest"></select>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="findRoute()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+          Find Route
+        </button>
+        <button class="btn btn-icon" onclick="swapSD()" title="Swap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
+        </button>
+        <button class="btn btn-icon" onclick="resetAll()" title="Clear">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="sidebar-section" id="stats-section" style="display:none">
+      <div class="section-label">Trip Summary</div>
+      <div class="stats-row">
+        <div class="stat-card active">
+          <div class="stat-num" id="s-stops">—</div>
+          <div class="stat-lbl">Stops</div>
+        </div>
+        <div class="stat-card active">
+          <div class="stat-num" id="s-hops">—</div>
+          <div class="stat-lbl">Hops</div>
+        </div>
+        <div class="stat-card active">
+          <div class="stat-num" id="s-time">—</div>
+          <div class="stat-lbl">Min walk</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="section-label">Route Steps</div>
+      <div id="route-display">
+        <div class="empty-state">
+          <div class="empty-icon">🗺️</div>
+          Select a source and destination above to find the best path.
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- MAP -->
+  <main class="map-area">
+    <canvas id="mapCanvas"></canvas>
+    <div class="tooltip" id="tooltip"></div>
+    <div class="legend">
+      <div class="legend-title">LEGEND</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--green);box-shadow:0 0 6px var(--green-glow)"></div>Start</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--red);box-shadow:0 0 6px var(--red-glow)"></div>End</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--blue);box-shadow:0 0 6px var(--blue-glow)"></div>Route node</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--muted)"></div>Inactive</div>
+    </div>
+  </main>
+
+</div>
+
+<script>
+// ── DATA ──
+const EDGES = [
+  ["Main Entrance","Ticket Counter"],
+  ["Ticket Counter","Waiting Hall"],
+  ["Waiting Hall","Platform 1"],
+  ["Waiting Hall","Platform 2"],
+  ["Platform 1","Foot Over Bridge 1"],
+  ["Platform 2","Foot Over Bridge 1"],
+  ["Foot Over Bridge 1","Platform 3"],
+  ["Foot Over Bridge 1","Platform 4"],
+  ["Platform 3","Foot Over Bridge 2"],
+  ["Platform 4","Foot Over Bridge 2"],
+  ["Foot Over Bridge 2","Platform 5"],
+  ["Platform 2","Lift Area"],
+  ["Lift Area","Foot Over Bridge 2"],
+  ["Platform 3","Escalator"],
+  ["Escalator","Foot Over Bridge 1"],
+  ["Platform 4","Food Court"],
+  ["Food Court","Platform 5"],
+  ["Platform 5","Exit Gate"],
+  ["Parking Area","Main Entrance"]
+];
+
+const graph = {};
+EDGES.forEach(([s,d])=>{
+  if(!graph[s]) graph[s]=[];
+  if(!graph[d]) graph[d]=[];
+  if(!graph[s].includes(d)) graph[s].push(d);
+  if(!graph[d].includes(s)) graph[d].push(s);
+});
+const locations = Object.keys(graph).sort();
+
+// BFS
+function bfs(start, end) {
+  const q = [[start]], v = new Set();
+  while(q.length){
+    const path = q.shift(), node = path[path.length-1];
+    if(node === end) return path;
+    if(!v.has(node)){
+      v.add(node);
+      (graph[node]||[]).forEach(n=>q.push([...path,n]));
+    }
+  }
+  return null;
+}
+
+// ── SELECTS ──
+function populateSelects(){
+  const s = document.getElementById('src'), d = document.getElementById('dest');
+  locations.forEach(l=>{
+    const o1=document.createElement('option'); o1.value=l; o1.textContent=l; s.appendChild(o1);
+    const o2=document.createElement('option'); o2.value=l; o2.textContent=l; d.appendChild(o2);
+  });
+  s.value = "Parking Area"; d.value = "Exit Gate";
+  document.getElementById('location-count').textContent = `${locations.length} locations`;
+  document.getElementById('edge-count').textContent = `${EDGES.length} connections`;
+}
+
+function swapSD(){
+  const s=document.getElementById('src'), d=document.getElementById('dest');
+  const t=s.value; s.value=d.value; d.value=t;
+}
+
+function resetAll(){
+  currentPath=[];
+  markerT=0; markerRunning=false;
+  document.getElementById('stats-section').style.display='none';
+  document.getElementById('route-display').innerHTML=`<div class="empty-state"><div class="empty-icon">🗺️</div>Select a source and destination above to find the best path.</div>`;
+}
+
+function findRoute(){
+  const src=document.getElementById('src').value, dest=document.getElementById('dest').value;
+  const rd=document.getElementById('route-display');
+  if(src===dest){
+    rd.innerHTML=`<div class="error-card">Source and destination cannot be the same.</div>`;
+    document.getElementById('stats-section').style.display='none';
+    currentPath=[]; return;
+  }
+  const path=bfs(src,dest);
+  if(!path){
+    rd.innerHTML=`<div class="error-card">No route found between these locations.</div>`;
+    document.getElementById('stats-section').style.display='none';
+    currentPath=[]; return;
+  }
+  currentPath=path;
+  markerT=0; markerRunning=true;
+
+  // stats
+  document.getElementById('stats-section').style.display='block';
+  document.getElementById('s-stops').textContent=path.length;
+  document.getElementById('s-hops').textContent=path.length-1;
+  document.getElementById('s-time').textContent=`~${Math.round((path.length-1)*2)}`;
+
+  // route list
+  const icons = {
+    "Parking Area":"🅿️","Main Entrance":"🚪","Ticket Counter":"🎫","Waiting Hall":"🪑",
+    "Platform 1":"1️⃣","Platform 2":"2️⃣","Platform 3":"3️⃣","Platform 4":"4️⃣","Platform 5":"5️⃣",
+    "Foot Over Bridge 1":"🌉","Foot Over Bridge 2":"🌉","Lift Area":"🛗","Escalator":"🪜",
+    "Food Court":"🍽️","Exit Gate":"🚦"
+  };
+  let html='<div class="route-list anim-in">';
+  path.forEach((stop,i)=>{
+    const cls = i===0?'start':i===path.length-1?'end':'mid';
+    const tag = i===0?'Departure':i===path.length-1?'Arrival':`Stop ${i}`;
+    html+=`<div class="route-stop">
+      <div class="route-stop-connector">
+        <div class="stop-node ${cls}"></div>
+        ${i<path.length-1?'<div class="stop-line"></div>':''}
+      </div>
+      <div class="stop-info">
+        <div class="stop-name">${icons[stop]||'📍'} ${stop}</div>
+        <div class="stop-tag">${tag}</div>
+      </div>
+    </div>`;
+  });
+  html+='</div>';
+  rd.innerHTML=html;
+}
+
+// ── CANVAS MAP ──
+const canvas = document.getElementById('mapCanvas');
+const ctx = canvas.getContext('2d');
+let currentPath = [], markerT = 0, markerRunning = false;
+let hoveredNode = null;
+let nodeAnimStates = {};
+
+// Layout positions (normalized 0-1)
+const NODE_LAYOUT = {
+  "Parking Area":         {x:0.05, y:0.50},
+  "Main Entrance":        {x:0.15, y:0.50},
+  "Ticket Counter":       {x:0.28, y:0.50},
+  "Waiting Hall":         {x:0.42, y:0.50},
+  "Platform 1":           {x:0.57, y:0.22},
+  "Platform 2":           {x:0.57, y:0.50},
+  "Lift Area":            {x:0.57, y:0.72},
+  "Foot Over Bridge 1":   {x:0.70, y:0.30},
+  "Escalator":            {x:0.64, y:0.10},
+  "Platform 3":           {x:0.80, y:0.22},
+  "Platform 4":           {x:0.80, y:0.48},
+  "Food Court":           {x:0.80, y:0.70},
+  "Foot Over Bridge 2":   {x:0.70, y:0.62},
+  "Platform 5":           {x:0.88, y:0.62},
+  "Exit Gate":            {x:0.95, y:0.80}
+};
+
+function resize(){
+  canvas.width  = canvas.parentElement.clientWidth;
+  canvas.height = canvas.parentElement.clientHeight;
+}
+
+function getNodePos(name){
+  const l = NODE_LAYOUT[name];
+  return { x: l.x * canvas.width, y: l.y * canvas.height };
+}
+
+function isOnPath(node){ return currentPath.includes(node); }
+function isPathEdge(a,b){
+  for(let i=0;i<currentPath.length-1;i++){
+    if((currentPath[i]===a&&currentPath[i+1]===b)||(currentPath[i]===b&&currentPath[i+1]===a)) return true;
+  }
+  return false;
+}
+
+function getMarkerPos(){
+  if(currentPath.length<2) return null;
+  const total=currentPath.length-1;
+  const segF=markerT*total, segI=Math.floor(segF), t=segF-segI;
+  const si=Math.min(segI,total-1);
+  const a=getNodePos(currentPath[si]), b=getNodePos(currentPath[si+1]);
+  return { x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t };
+}
+
+let lastTime=0;
+function draw(ts){
+  requestAnimationFrame(draw);
+  const dt=(ts-lastTime)/1000; lastTime=ts;
+  const W=canvas.width, H=canvas.height;
+
+  ctx.clearRect(0,0,W,H);
+
+  // animate marker
+  if(markerRunning && currentPath.length>1){
+    markerT += dt*0.18;
+    if(markerT>=1){ markerT=1; markerRunning=false; }
+  }
+
+  // animate node scales
+  locations.forEach(n=>{
+    if(!nodeAnimStates[n]) nodeAnimStates[n]={scale:1, glow:0};
+    const s=nodeAnimStates[n];
+    const target = hoveredNode===n ? 1.35 : 1;
+    s.scale += (target - s.scale)*0.12;
+    const glowTarget = isOnPath(n)?1:0;
+    s.glow += (glowTarget - s.glow)*0.08;
+  });
+
+  // draw edges
+  EDGES.forEach(([a,b])=>{
+    const pa=getNodePos(a), pb=getNodePos(b);
+    const onRoute=isPathEdge(a,b);
+    ctx.save();
+    if(onRoute){
+      // glow layers
+      [18,10,4].forEach((blur,i)=>{
+        ctx.beginPath();
+        ctx.moveTo(pa.x,pa.y); ctx.lineTo(pb.x,pb.y);
+        ctx.strokeStyle=`rgba(56,189,248,${[0.12,0.22,0.7][i]})`;
+        ctx.lineWidth=blur; ctx.lineCap='round';
+        ctx.shadowBlur=0; ctx.stroke();
+      });
+      // animated dash flow
+      const dashLen=18, gap=14;
+      const len=Math.hypot(pb.x-pa.x,pb.y-pa.y);
+      const off=(ts*0.04)%(dashLen+gap);
+      ctx.setLineDash([dashLen,gap]);
+      ctx.lineDashOffset=-off;
+      ctx.beginPath();
+      ctx.moveTo(pa.x,pa.y); ctx.lineTo(pb.x,pb.y);
+      ctx.strokeStyle='rgba(56,189,248,0.9)';
+      ctx.lineWidth=2; ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(pa.x,pa.y); ctx.lineTo(pb.x,pb.y);
+      ctx.strokeStyle='rgba(255,255,255,0.07)';
+      ctx.lineWidth=1.5; ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  // draw nodes
+  locations.forEach(n=>{
+    const p=getNodePos(n);
+    const s=nodeAnimStates[n];
+    const onRoute=isOnPath(n);
+    const isStart=currentPath[0]===n;
+    const isEnd=currentPath[currentPath.length-1]===n;
+
+    ctx.save();
+    ctx.translate(p.x,p.y);
+    ctx.scale(s.scale,s.scale);
+
+    let fill='rgba(30,42,71,0.9)', stroke='rgba(100,116,139,0.6)', glowColor=null;
+    if(isStart){ fill='rgba(52,211,153,0.25)'; stroke='#34d399'; glowColor='rgba(52,211,153,0.5)'; }
+    else if(isEnd){ fill='rgba(248,113,113,0.25)'; stroke='#f87171'; glowColor='rgba(248,113,113,0.5)'; }
+    else if(onRoute){ fill='rgba(56,189,248,0.2)'; stroke='#38bdf8'; glowColor='rgba(56,189,248,0.4)'; }
+
+    // glow ring
+    if(glowColor || s.glow>0.05){
+      const gc = glowColor||'rgba(56,189,248,0.35)';
+      const r=18+s.glow*6;
+      const gr=ctx.createRadialGradient(0,0,8,0,0,r);
+      gr.addColorStop(0,gc); gr.addColorStop(1,'transparent');
+      ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2);
+      ctx.fillStyle=gr; ctx.fill();
+    }
+
+    // outer pulse ring (on-route nodes)
+    if(onRoute){
+      const pulseR=14+Math.sin(ts*0.003+p.x)*3;
+      ctx.beginPath(); ctx.arc(0,0,pulseR,0,Math.PI*2);
+      ctx.strokeStyle=stroke.replace(')',',0.3)').replace('rgb','rgba');
+      ctx.lineWidth=1; ctx.stroke();
+    }
+
+    // main circle
+    ctx.beginPath(); ctx.arc(0,0,10,0,Math.PI*2);
+    ctx.fillStyle=fill; ctx.fill();
+    ctx.strokeStyle=stroke; ctx.lineWidth=2; ctx.stroke();
+
+    // inner dot
+    ctx.beginPath(); ctx.arc(0,0,3,0,Math.PI*2);
+    ctx.fillStyle=onRoute?stroke:'rgba(100,116,139,0.8)';
+    ctx.fill();
+
+    ctx.restore();
+
+    // label
+    const shortLabel=n.replace('Foot Over Bridge','FOB').replace('Platform','Plt');
+    ctx.font=`${onRoute?'500':'400'} 11px 'DM Sans', sans-serif`;
+    ctx.textAlign='center';
+    ctx.fillStyle=onRoute?'rgba(226,232,240,0.95)':'rgba(100,116,139,0.7)';
+    const lx=p.x, ly=p.y+24;
+    if(n==="Escalator"||n==="Platform 1"||n==="Platform 3") {
+      // label above for top nodes
+      ctx.fillText(shortLabel, lx, p.y-18);
+    } else {
+      ctx.fillText(shortLabel, lx, ly);
+    }
+  });
+
+  // draw animated marker
+  if(currentPath.length>1 && markerT>0){
+    const mp=getMarkerPos();
+    if(mp){
+      ctx.save();
+      // outer glow
+      const gr=ctx.createRadialGradient(mp.x,mp.y,0,mp.x,mp.y,20);
+      gr.addColorStop(0,'rgba(251,191,36,0.6)'); gr.addColorStop(1,'transparent');
+      ctx.beginPath(); ctx.arc(mp.x,mp.y,20,0,Math.PI*2);
+      ctx.fillStyle=gr; ctx.fill();
+      // pulse
+      const pr=12+Math.sin(ts*0.008)*3;
+      ctx.beginPath(); ctx.arc(mp.x,mp.y,pr,0,Math.PI*2);
+      ctx.strokeStyle='rgba(251,191,36,0.4)'; ctx.lineWidth=2; ctx.stroke();
+      // core
+      ctx.beginPath(); ctx.arc(mp.x,mp.y,7,0,Math.PI*2);
+      ctx.fillStyle='#fbbf24'; ctx.fill();
+      ctx.strokeStyle='#fff'; ctx.lineWidth=2; ctx.stroke();
+      // center dot
+      ctx.beginPath(); ctx.arc(mp.x,mp.y,2,0,Math.PI*2);
+      ctx.fillStyle='#fff'; ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+// ── HOVER / TOOLTIP ──
+canvas.addEventListener('mousemove', e=>{
+  const rect=canvas.getBoundingClientRect();
+  const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+  let found=null;
+  locations.forEach(n=>{
+    const p=getNodePos(n);
+    if(Math.hypot(mx-p.x,my-p.y)<16) found=n;
+  });
+  hoveredNode=found;
+  const tt=document.getElementById('tooltip');
+  if(found){
+    tt.textContent=found;
+    tt.style.left=(e.clientX-rect.left+16)+'px';
+    tt.style.top=(e.clientY-rect.top-10)+'px';
+    tt.classList.add('visible');
+    canvas.style.cursor='pointer';
+  } else {
+    tt.classList.remove('visible');
+    canvas.style.cursor='default';
+  }
+});
+canvas.addEventListener('mouseleave',()=>{
+  hoveredNode=null;
+  document.getElementById('tooltip').classList.remove('visible');
+});
+canvas.addEventListener('click', e=>{
+  if(!hoveredNode) return;
+  const src=document.getElementById('src');
+  const dst=document.getElementById('dest');
+  if(src.value===hoveredNode){ dst.value=hoveredNode; return; }
+  if(dst.value===hoveredNode){ src.value=hoveredNode; return; }
+  if(src.value==='') src.value=hoveredNode;
+  else dst.value=hoveredNode;
+});
+
+// ── INIT ──
+window.addEventListener('resize', ()=>{ resize(); });
+resize();
+populateSelects();
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

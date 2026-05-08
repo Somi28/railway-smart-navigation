@@ -1,0 +1,20 @@
+source,destination
+Main Entrance,Ticket Counter
+Ticket Counter,Waiting Hall
+Waiting Hall,Platform 1
+Waiting Hall,Platform 2
+Platform 1,Foot Over Bridge 1
+Platform 2,Foot Over Bridge 1
+Foot Over Bridge 1,Platform 3
+Foot Over Bridge 1,Platform 4
+Platform 3,Foot Over Bridge 2
+Platform 4,Foot Over Bridge 2
+Foot Over Bridge 2,Platform 5
+Platform 2,Lift Area
+Lift Area,Foot Over Bridge 2
+Platform 3,Escalator
+Escalator,Foot Over Bridge 1
+Platform 4,Food Court
+Food Court,Platform 5
+Platform 5,Exit Gate
+Parking Area,Main Entrance
