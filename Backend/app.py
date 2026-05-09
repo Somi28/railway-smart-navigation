@@ -1,9 +1,12 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
 import pandas as pd
 import os
 
-app = Flask(__name__)
+# Create Flask app with static and template folders
+app = Flask(__name__, 
+            static_folder='../Frontend',
+            static_url_path='')
 CORS(app)
 
 # Load dataset
@@ -70,7 +73,33 @@ def route():
 def locations():
     return jsonify(list(graph.keys()))
 
+# API: get graph structure (for drawing edges)
+@app.route('/graph', methods=['GET'])
+def get_graph():
+    # Convert graph to edge list format
+    edges = []
+    seen = set()
+    for node, neighbors in graph.items():
+        for neighbor in neighbors:
+            edge = tuple(sorted([node, neighbor]))
+            if edge not in seen:
+                seen.add(edge)
+                edges.append(list(edge))
+    return jsonify({"graph": graph, "edges": edges})
+
+# Serve frontend
+@app.route('/')
+def serve_index():
+    # Get the HTML filename from Frontend folder
+    frontend_dir = '../Frontend'
+    html_file = 'indore_station_navigator (5).html'
+    return send_from_directory(frontend_dir, html_file)
+
+@app.route('/<path:path>')
+def serve_static(path):
+    return send_from_directory('../Frontend', path)
+
 # Run app
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port)
+    app.run(debug=True, host='0.0.0.0', port=port)

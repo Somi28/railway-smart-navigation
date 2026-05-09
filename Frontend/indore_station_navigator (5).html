@@ -24,7 +24,7 @@
   --card: rgba(15,25,50,0.8);
 }
 
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
 
 body {
   font-family: 'DM Sans', sans-serif;
@@ -32,6 +32,7 @@ body {
   color: var(--text);
   min-height: 100vh;
   overflow-x: hidden;
+  cursor: default;
 }
 
 /* ── MAP-LIKE BACKGROUND ── */
@@ -132,7 +133,7 @@ body {
 .dot-dst { width: 7px; height: 7px; border-radius: 50%; background: var(--red); display: inline-block; }
 select {
   width: 100%; height: 40px;
-  background: rgba(255,255,255,0.04);
+  background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
   color: var(--text);
@@ -146,9 +147,15 @@ select {
   background-repeat: no-repeat;
   background-position: right 12px center;
   padding-right: 32px;
+  user-select: none;
 }
-select:hover { border-color: var(--border-hi); background-color: rgba(56,189,248,0.05); }
+select:hover { border-color: var(--border-hi); background-color: rgba(56,189,248,0.1); }
 select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px rgba(56,189,248,0.12); }
+
+option {
+  background: var(--bg2);
+  color: var(--text);
+}
 
 /* Buttons */
 .btn-row { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; }
@@ -158,6 +165,7 @@ select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px r
   font-size: 13px; font-weight: 500;
   cursor: pointer; transition: all 0.2s;
   display: flex; align-items: center; justify-content: center; gap: 6px;
+  user-select: none;
 }
 .btn-primary {
   background: linear-gradient(135deg, #0ea5e9, #38bdf8);
@@ -223,11 +231,12 @@ select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px r
 /* ── MAP CANVAS AREA ── */
 .map-area {
   position: relative; overflow: hidden;
-  background: transparent;
+  background: var(--bg);
 }
 .map-area canvas {
   position: absolute; inset: 0;
   width: 100%; height: 100%;
+  display: block;
 }
 
 /* ── LEGEND ── */
@@ -363,50 +372,46 @@ select:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 3px r
 </div>
 
 <script>
-// ── DATA ──
-const EDGES = [
-  ["Main Entrance","Ticket Counter"],
-  ["Ticket Counter","Waiting Hall"],
-  ["Waiting Hall","Platform 1"],
-  ["Waiting Hall","Platform 2"],
-  ["Platform 1","Foot Over Bridge 1"],
-  ["Platform 2","Foot Over Bridge 1"],
-  ["Foot Over Bridge 1","Platform 3"],
-  ["Foot Over Bridge 1","Platform 4"],
-  ["Platform 3","Foot Over Bridge 2"],
-  ["Platform 4","Foot Over Bridge 2"],
-  ["Foot Over Bridge 2","Platform 5"],
-  ["Platform 2","Lift Area"],
-  ["Lift Area","Foot Over Bridge 2"],
-  ["Platform 3","Escalator"],
-  ["Escalator","Foot Over Bridge 1"],
-  ["Platform 4","Food Court"],
-  ["Food Court","Platform 5"],
-  ["Platform 5","Exit Gate"],
-  ["Parking Area","Main Entrance"]
-];
+// ── API CONFIG ──
+const API_BASE = ''; // Use relative paths - same server
+let graph = {};
+let locations = [];
+let EDGES = [];
 
-const graph = {};
-EDGES.forEach(([s,d])=>{
-  if(!graph[s]) graph[s]=[];
-  if(!graph[d]) graph[d]=[];
-  if(!graph[s].includes(d)) graph[s].push(d);
-  if(!graph[d].includes(s)) graph[d].push(s);
-});
-const locations = Object.keys(graph).sort();
-
-// BFS
-function bfs(start, end) {
-  const q = [[start]], v = new Set();
-  while(q.length){
-    const path = q.shift(), node = path[path.length-1];
-    if(node === end) return path;
-    if(!v.has(node)){
-      v.add(node);
-      (graph[node]||[]).forEach(n=>q.push([...path,n]));
-    }
+// Fetch locations and graph from backend
+async function loadLocations() {
+  try {
+    // Fetch graph structure
+    const graphRes = await fetch(`/graph`);
+    if (!graphRes.ok) throw new Error(`HTTP ${graphRes.status}`);
+    const graphData = await graphRes.json();
+    graph = graphData.graph;
+    EDGES = graphData.edges;
+    
+    // Get sorted locations
+    locations = Object.keys(graph).sort();
+    
+    console.log('Loaded locations:', locations);
+    console.log('Graph:', graph);
+    console.log('Edges:', EDGES);
+  } catch (error) {
+    console.error('Failed to load locations:', error);
+    alert('Error connecting to backend. Make sure the server is running on http://localhost:5000');
   }
-  return null;
+}
+
+// Find route via backend API
+async function fetchRoute(source, destination) {
+  try {
+    const params = new URLSearchParams({ source, destination });
+    const response = await fetch(`/route?${params}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const data = await response.json();
+    return data.path || null;
+  } catch (error) {
+    console.error('Route fetch error:', error);
+    return null;
+  }
 }
 
 // ── SELECTS ──
@@ -433,7 +438,7 @@ function resetAll(){
   document.getElementById('route-display').innerHTML=`<div class="empty-state"><div class="empty-icon">🗺️</div>Select a source and destination above to find the best path.</div>`;
 }
 
-function findRoute(){
+async function findRoute(){
   const src=document.getElementById('src').value, dest=document.getElementById('dest').value;
   const rd=document.getElementById('route-display');
   if(src===dest){
@@ -441,7 +446,10 @@ function findRoute(){
     document.getElementById('stats-section').style.display='none';
     currentPath=[]; return;
   }
-  const path=bfs(src,dest);
+  
+  rd.innerHTML=`<div class="empty-state"><div class="empty-icon">⏳</div>Finding route...</div>`;
+  const path=await fetchRoute(src,dest);
+  
   if(!path){
     rd.innerHTML=`<div class="error-card">No route found between these locations.</div>`;
     document.getElementById('stats-section').style.display='none';
@@ -483,11 +491,27 @@ function findRoute(){
 }
 
 // ── CANVAS MAP ──
-const canvas = document.getElementById('mapCanvas');
-const ctx = canvas.getContext('2d');
+let canvas, ctx;
 let currentPath = [], markerT = 0, markerRunning = false;
 let hoveredNode = null;
 let nodeAnimStates = {};
+
+function initCanvas() {
+  canvas = document.getElementById('mapCanvas');
+  if (!canvas) {
+    console.error('Canvas element not found!');
+    return false;
+  }
+  ctx = canvas.getContext('2d');
+  if (!ctx) {
+    console.error('Failed to get 2D context!');
+    return false;
+  }
+  console.log('Canvas initialized successfully');
+  console.log('Canvas size:', canvas.width, 'x', canvas.height);
+  console.log('Parent element:', canvas.parentElement);
+  return true;
+}
 
 // Layout positions (normalized 0-1)
 const NODE_LAYOUT = {
@@ -509,8 +533,15 @@ const NODE_LAYOUT = {
 };
 
 function resize(){
-  canvas.width  = canvas.parentElement.clientWidth;
-  canvas.height = canvas.parentElement.clientHeight;
+  if (!canvas || !canvas.parentElement) {
+    console.warn('Canvas or parent not ready for resize');
+    return;
+  }
+  const w = canvas.parentElement.clientWidth;
+  const h = canvas.parentElement.clientHeight;
+  console.log('Resizing canvas to:', w, 'x', h);
+  canvas.width  = w;
+  canvas.height = h;
 }
 
 function getNodePos(name){
@@ -536,8 +567,17 @@ function getMarkerPos(){
 }
 
 let lastTime=0;
+let drawCalled = false;
 function draw(ts){
+  if (!drawCalled) {
+    console.log('Draw function starting');
+    drawCalled = true;
+  }
   requestAnimationFrame(draw);
+  if (!canvas || !ctx) {
+    console.warn('Canvas not ready in draw');
+    return;
+  }
   const dt=(ts-lastTime)/1000; lastTime=ts;
   const W=canvas.width, H=canvas.height;
 
@@ -681,46 +721,53 @@ function draw(ts){
 }
 
 // ── HOVER / TOOLTIP ──
-canvas.addEventListener('mousemove', e=>{
-  const rect=canvas.getBoundingClientRect();
-  const mx=e.clientX-rect.left, my=e.clientY-rect.top;
-  let found=null;
-  locations.forEach(n=>{
-    const p=getNodePos(n);
-    if(Math.hypot(mx-p.x,my-p.y)<16) found=n;
+function attachCanvasListeners() {
+  if (!canvas) return;
+  canvas.addEventListener('mousemove', e=>{
+    const rect=canvas.getBoundingClientRect();
+    const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+    let found=null;
+    locations.forEach(n=>{
+      const p=getNodePos(n);
+      if(Math.hypot(mx-p.x,my-p.y)<16) found=n;
+    });
+    hoveredNode=found;
+    const tt=document.getElementById('tooltip');
+    if(found){
+      tt.textContent=found;
+      tt.style.left=(e.clientX-rect.left+16)+'px';
+      tt.style.top=(e.clientY-rect.top-10)+'px';
+      tt.classList.add('visible');
+      canvas.style.cursor='pointer';
+    } else {
+      tt.classList.remove('visible');
+      canvas.style.cursor='default';
+    }
   });
-  hoveredNode=found;
-  const tt=document.getElementById('tooltip');
-  if(found){
-    tt.textContent=found;
-    tt.style.left=(e.clientX-rect.left+16)+'px';
-    tt.style.top=(e.clientY-rect.top-10)+'px';
-    tt.classList.add('visible');
-    canvas.style.cursor='pointer';
-  } else {
-    tt.classList.remove('visible');
-    canvas.style.cursor='default';
-  }
-});
-canvas.addEventListener('mouseleave',()=>{
-  hoveredNode=null;
-  document.getElementById('tooltip').classList.remove('visible');
-});
-canvas.addEventListener('click', e=>{
-  if(!hoveredNode) return;
-  const src=document.getElementById('src');
-  const dst=document.getElementById('dest');
-  if(src.value===hoveredNode){ dst.value=hoveredNode; return; }
-  if(dst.value===hoveredNode){ src.value=hoveredNode; return; }
-  if(src.value==='') src.value=hoveredNode;
-  else dst.value=hoveredNode;
-});
+  canvas.addEventListener('mouseleave',()=>{
+    hoveredNode=null;
+    document.getElementById('tooltip').classList.remove('visible');
+  });
+  canvas.addEventListener('click', e=>{
+    if(!hoveredNode) return;
+    const src=document.getElementById('src');
+    const dst=document.getElementById('dest');
+    if(src.value===hoveredNode){ dst.value=hoveredNode; return; }
+    if(dst.value===hoveredNode){ src.value=hoveredNode; return; }
+    if(src.value==='') src.value=hoveredNode;
+    else dst.value=hoveredNode;
+  });
+}
 
 // ── INIT ──
 window.addEventListener('resize', ()=>{ resize(); });
-resize();
-populateSelects();
-requestAnimationFrame(draw);
+loadLocations().then(() => {
+  initCanvas();
+  attachCanvasListeners();
+  resize();
+  populateSelects();
+  requestAnimationFrame(draw);
+});
 </script>
 </body>
 </html>
